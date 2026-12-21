@@ -38,6 +38,7 @@ public class WebhookService {
     private final WebhookSignatureVerifier signatureVerifier;
     private final GitHubApiService gitHubApiService;
     private final CodeReviewService codeReviewService;
+    private final GitHubReviewPosterService gitHubReviewPosterService;
 
     /**
      * Handles a raw GitHub webhook delivery and returns a summary response.
@@ -78,6 +79,7 @@ public class WebhookService {
                 repository.getFullName(), pullRequest.getPrNumber(), diff.length());
 
         ReviewSummary summary = codeReviewService.reviewPullRequest(pullRequest, diff);
+        gitHubReviewPosterService.postReview(pullRequest, summary);
 
         return WebhookResponse.processed(
                 pullRequest.getPrNumber(),

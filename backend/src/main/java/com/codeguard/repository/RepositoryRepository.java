@@ -16,6 +16,8 @@ public interface RepositoryRepository extends JpaRepository<Repository, UUID> {
 
     Optional<Repository> findByFullName(String fullName);
 
+    List<Repository> findAllByOrderByCreatedAtDesc();
+
     List<Repository> findByUserId(UUID userId);
 
     List<Repository> findByUserIdAndIsActiveTrue(UUID userId);

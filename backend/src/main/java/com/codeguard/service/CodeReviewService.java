@@ -76,7 +76,12 @@ public class CodeReviewService {
                 assessment.riskScore(),
                 assessment.prStatus());
 
-        return new ReviewSummary(mergedFindings.size(), assessment.riskScore(), assessment.prStatus());
+        return new ReviewSummary(
+                mergedFindings.size(),
+                assessment.riskScore(),
+                assessment.prStatus(),
+                mergedFindings
+        );
     }
 
     private List<ReviewFindingDto> mergeFindings(
@@ -113,6 +118,14 @@ public class CodeReviewService {
                 .build();
     }
 
-    public record ReviewSummary(int findingsCount, int riskScore, PrStatus prStatus) {
+    public record ReviewSummary(
+            int findingsCount,
+            int riskScore,
+            PrStatus prStatus,
+            List<ReviewFindingDto> findings
+    ) {
+        public ReviewSummary(int findingsCount, int riskScore, PrStatus prStatus) {
+            this(findingsCount, riskScore, prStatus, List.of());
+        }
     }
 }

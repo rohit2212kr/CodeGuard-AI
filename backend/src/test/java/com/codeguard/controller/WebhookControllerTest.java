@@ -9,6 +9,7 @@ import com.codeguard.security.WebhookSignatureVerifier;
 import com.codeguard.service.CodeReviewService;
 import com.codeguard.service.CodeReviewService.ReviewSummary;
 import com.codeguard.service.GitHubApiService;
+import com.codeguard.service.GitHubReviewPosterService;
 import com.codeguard.service.WebhookService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -53,6 +54,9 @@ class WebhookControllerTest {
 
     @MockitoBean
     private CodeReviewService codeReviewService;
+
+    @MockitoBean
+    private GitHubReviewPosterService gitHubReviewPosterService;
 
     @Test
     void invalidSignatureReturns401Unauthorized() throws Exception {

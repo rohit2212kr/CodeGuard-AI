@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
@@ -20,6 +21,9 @@ public interface ReviewFindingRepository extends JpaRepository<ReviewFinding, UU
     List<ReviewFinding> findByPullRequestIdAndIsResolvedFalse(UUID prId);
 
     List<ReviewFinding> findByPullRequestIdAndCategory(UUID prId, FindingCategory category);
+
+    @Query("SELECT rf.pullRequest.id, COUNT(rf) FROM ReviewFinding rf WHERE rf.pullRequest.id IN :prIds GROUP BY rf.pullRequest.id")
+    List<Object[]> countGroupedByPullRequestIds(@Param("prIds") Collection<UUID> prIds);
 
     @Modifying(flushAutomatically = true)
     @Query("DELETE FROM ReviewFinding rf WHERE rf.pullRequest.id = :prId")

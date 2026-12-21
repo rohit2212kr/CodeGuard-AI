@@ -50,6 +50,9 @@ class WebhookServiceTest {
     @Mock
     private CodeReviewService codeReviewService;
 
+    @Mock
+    private GitHubReviewPosterService gitHubReviewPosterService;
+
     private WebhookService webhookService;
 
     @BeforeEach
@@ -60,7 +63,8 @@ class WebhookServiceTest {
                 pullRequestRepository,
                 new WebhookSignatureVerifier(),
                 gitHubApiService,
-                codeReviewService
+                codeReviewService,
+                gitHubReviewPosterService
         );
     }
 
@@ -146,6 +150,7 @@ class WebhookServiceTest {
         assertThat(saved.getStatus()).isEqualTo(PrStatus.PENDING);
 
         verify(codeReviewService).reviewPullRequest(saved, diff);
+        verify(gitHubReviewPosterService).postReview(saved, new ReviewSummary(1, 25, PrStatus.CHANGES_REQUESTED));
     }
 
     private Repository activeRepo() {
