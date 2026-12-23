@@ -1,0 +1,14 @@
+target/
+.git/
+.gitignore
+.mvn/
+.idea/
+.vscode/
+*.iml
+*.log
+.env
+.env.*
+src/main/resources/application-local.yml
+**/application-local.yml
+**/application-local.yaml
+**/application-local.properties
