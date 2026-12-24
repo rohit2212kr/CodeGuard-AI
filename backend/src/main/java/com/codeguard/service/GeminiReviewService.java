@@ -41,7 +41,7 @@ public class GeminiReviewService {
             @Qualifier("geminiWebClient") WebClient geminiWebClient,
             ObjectMapper objectMapper,
             @Value("${gemini.api-key:}") String apiKey,
-            @Value("${gemini.model:gemini-2.5-flash}") String model
+            @Value("${gemini.model:gemini-3.5-flash-lite}") String model
     ) {
         this.geminiWebClient = geminiWebClient;
         this.objectMapper = objectMapper;
