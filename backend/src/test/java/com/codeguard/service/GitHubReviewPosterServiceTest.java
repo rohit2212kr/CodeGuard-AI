@@ -30,8 +30,8 @@ import reactor.core.publisher.Mono;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -54,16 +54,8 @@ class GitHubReviewPosterServiceTest {
 
     @Test
     void postsRequestChangesReviewWithMarkdownSummary() throws Exception {
-        AtomicReference<URI> capturedUri = new AtomicReference<>();
-        AtomicReference<HttpMethod> capturedMethod = new AtomicReference<>();
-        AtomicReference<String> capturedBody = new AtomicReference<>();
-
-        ClientHttpConnector connector = new CapturingConnector(capturedUri, capturedMethod, capturedBody, HttpStatus.OK);
-        WebClient client = new WebClientConfig().githubWebClient(
-                WebClient.builder().clientConnector(connector),
-                "https://api.github.com",
-                "ghp_test_token"
-        );
+        CapturingConnector connector = new CapturingConnector(List.of(HttpStatus.OK));
+        WebClient client = githubClient(connector);
 
         ReviewFindingDto finding = new ReviewFindingDto(
                 "src/Auth.java",
@@ -78,10 +70,11 @@ class GitHubReviewPosterServiceTest {
 
         new GitHubReviewPosterService(client, "ghp_test_token").postReview(samplePullRequest(), summary);
 
-        assertThat(capturedMethod.get()).isEqualTo(HttpMethod.POST);
-        assertThat(capturedUri.get().toString()).isEqualTo("https://api.github.com/repos/octocat/codeguard/pulls/42/reviews");
+        assertThat(connector.methods).containsExactly(HttpMethod.POST);
+        assertThat(connector.uris.get(0).toString())
+                .isEqualTo("https://api.github.com/repos/octocat/codeguard/pulls/42/reviews");
 
-        JsonNode json = objectMapper.readTree(capturedBody.get());
+        JsonNode json = objectMapper.readTree(connector.bodies.get(0));
         assertThat(json.get("commit_id").asText()).isEqualTo("sha-abc-123");
         assertThat(json.get("event").asText()).isEqualTo("REQUEST_CHANGES");
         assertThat(json.get("body").asText())
@@ -94,45 +87,76 @@ class GitHubReviewPosterServiceTest {
 
     @Test
     void postsCommentEventWhenStatusIsPassed() throws Exception {
-        AtomicReference<URI> capturedUri = new AtomicReference<>();
-        AtomicReference<HttpMethod> capturedMethod = new AtomicReference<>();
-        AtomicReference<String> capturedBody = new AtomicReference<>();
-
-        ClientHttpConnector connector = new CapturingConnector(capturedUri, capturedMethod, capturedBody, HttpStatus.OK);
-        WebClient client = new WebClientConfig().githubWebClient(
-                WebClient.builder().clientConnector(connector),
-                "https://api.github.com",
-                "ghp_test_token"
-        );
-
+        CapturingConnector connector = new CapturingConnector(List.of(HttpStatus.OK));
+        WebClient client = githubClient(connector);
         ReviewSummary summary = new ReviewSummary(0, 0, PrStatus.PASSED, List.of());
 
         new GitHubReviewPosterService(client, "ghp_test_token").postReview(samplePullRequest(), summary);
 
-        JsonNode json = objectMapper.readTree(capturedBody.get());
+        JsonNode json = objectMapper.readTree(connector.bodies.get(0));
         assertThat(json.get("event").asText()).isEqualTo("COMMENT");
         assertThat(json.get("body").asText()).contains("PASSED").contains("0/100");
     }
 
     @Test
     void swallowsGitHubApiErrorsWithoutThrowing() {
-        AtomicReference<URI> capturedUri = new AtomicReference<>();
-        AtomicReference<HttpMethod> capturedMethod = new AtomicReference<>();
-        AtomicReference<String> capturedBody = new AtomicReference<>();
+        CapturingConnector connector = new CapturingConnector(List.of(HttpStatus.UNPROCESSABLE_ENTITY));
+        GitHubReviewPosterService poster = new GitHubReviewPosterService(githubClient(connector), "ghp_test_token");
 
-        ClientHttpConnector connector = new CapturingConnector(
-                capturedUri, capturedMethod, capturedBody, HttpStatus.UNPROCESSABLE_ENTITY
+        assertThatCode(() -> poster.postReview(samplePullRequest(), new ReviewSummary(0, 0, PrStatus.PASSED)))
+                .doesNotThrowAnyException();
+
+        assertThat(connector.bodies).hasSize(1);
+    }
+
+    @Test
+    void retriesWithCommentEventWhenRequestChangesReturns422OnSelfPr() throws Exception {
+        CapturingConnector connector = new CapturingConnector(
+                List.of(HttpStatus.UNPROCESSABLE_ENTITY, HttpStatus.OK),
+                List.of("{\"message\":\"Can not request changes on your own pull request\"}", "{}")
         );
-        WebClient client = new WebClientConfig().githubWebClient(
+
+        ReviewFindingDto finding = new ReviewFindingDto(
+                "src/App.java",
+                8,
+                FindingCategory.SECURITY,
+                RuleSeverity.HIGH,
+                FindingSource.REGEX,
+                "Hardcoded secret",
+                "Use env var"
+        );
+        ReviewSummary summary = new ReviewSummary(1, 25, PrStatus.CHANGES_REQUESTED, List.of(finding));
+
+        assertThatCode(() -> new GitHubReviewPosterService(githubClient(connector), "ghp_test_token")
+                .postReview(samplePullRequest(), summary))
+                .doesNotThrowAnyException();
+
+        assertThat(connector.bodies).hasSize(2);
+        assertThat(objectMapper.readTree(connector.bodies.get(0)).get("event").asText()).isEqualTo("REQUEST_CHANGES");
+        assertThat(objectMapper.readTree(connector.bodies.get(1)).get("event").asText()).isEqualTo("COMMENT");
+        assertThat(objectMapper.readTree(connector.bodies.get(1)).get("body").asText()).contains("src/App.java:8");
+    }
+
+    @Test
+    void swallowsFallbackCommentFailureWhenBothAttemptsReturn422() {
+        CapturingConnector connector = new CapturingConnector(
+                List.of(HttpStatus.UNPROCESSABLE_ENTITY, HttpStatus.UNPROCESSABLE_ENTITY)
+        );
+        ReviewSummary summary = new ReviewSummary(1, 25, PrStatus.CHANGES_REQUESTED, List.of());
+
+        assertThatCode(() -> new GitHubReviewPosterService(githubClient(connector), "ghp_test_token")
+                .postReview(samplePullRequest(), summary))
+                .doesNotThrowAnyException();
+
+        assertThat(connector.bodies).hasSize(2);
+    }
+
+    private WebClient githubClient(ClientHttpConnector connector) {
+        return new WebClientConfig().githubWebClient(
                 WebClient.builder().clientConnector(connector),
                 "https://api.github.com",
                 "ghp_test_token"
         );
-
-        GitHubReviewPosterService poster = new GitHubReviewPosterService(client, "ghp_test_token");
-
-        assertThatCode(() -> poster.postReview(samplePullRequest(), new ReviewSummary(0, 0, PrStatus.PASSED)))
-                .doesNotThrowAnyException();
     }
 
     private PullRequest samplePullRequest() {
@@ -151,21 +175,19 @@ class GitHubReviewPosterServiceTest {
     }
 
     private static final class CapturingConnector implements ClientHttpConnector {
-        private final AtomicReference<URI> capturedUri;
-        private final AtomicReference<HttpMethod> capturedMethod;
-        private final AtomicReference<String> capturedBody;
-        private final HttpStatus status;
+        private final List<URI> uris = new ArrayList<>();
+        private final List<HttpMethod> methods = new ArrayList<>();
+        private final List<String> bodies = new ArrayList<>();
+        private final List<HttpStatus> statuses;
+        private final List<String> responseBodies;
 
-        private CapturingConnector(
-                AtomicReference<URI> capturedUri,
-                AtomicReference<HttpMethod> capturedMethod,
-                AtomicReference<String> capturedBody,
-                HttpStatus status
-        ) {
-            this.capturedUri = capturedUri;
-            this.capturedMethod = capturedMethod;
-            this.capturedBody = capturedBody;
-            this.status = status;
+        private CapturingConnector(List<HttpStatus> statuses) {
+            this(statuses, List.of("{}"));
+        }
+
+        private CapturingConnector(List<HttpStatus> statuses, List<String> responseBodies) {
+            this.statuses = statuses;
+            this.responseBodies = responseBodies;
         }
 
         @Override
@@ -174,8 +196,8 @@ class GitHubReviewPosterServiceTest {
                 URI uri,
                 Function<? super ClientHttpRequest, Mono<Void>> requestCallback
         ) {
-            capturedMethod.set(method);
-            capturedUri.set(uri);
+            methods.add(method);
+            uris.add(uri);
             MockClientHttpRequest mockRequest = new MockClientHttpRequest(method, uri);
             ClientHttpRequestDecorator decorator = new ClientHttpRequestDecorator(mockRequest) {
                 @Override
@@ -185,16 +207,18 @@ class GitHubReviewPosterServiceTest {
                                 byte[] bytes = new byte[buf.readableByteCount()];
                                 buf.read(bytes);
                                 DataBufferUtils.release(buf);
-                                capturedBody.set(new String(bytes, StandardCharsets.UTF_8));
+                                bodies.add(new String(bytes, StandardCharsets.UTF_8));
                             })
                             .then();
                 }
             };
             return requestCallback.apply(decorator)
                     .then(Mono.fromSupplier(() -> {
-                        MockClientHttpResponse response = new MockClientHttpResponse(status);
+                        int index = Math.max(0, Math.min(bodies.size() - 1, statuses.size() - 1));
+                        MockClientHttpResponse response = new MockClientHttpResponse(statuses.get(index));
                         response.getHeaders().add(HttpHeaders.CONTENT_TYPE, "application/json");
-                        DataBuffer buf = new DefaultDataBufferFactory().wrap("{}".getBytes(StandardCharsets.UTF_8));
+                        String json = responseBodies.get(Math.min(index, responseBodies.size() - 1));
+                        DataBuffer buf = new DefaultDataBufferFactory().wrap(json.getBytes(StandardCharsets.UTF_8));
                         response.setBody(Mono.just(buf));
                         return response;
                     }));

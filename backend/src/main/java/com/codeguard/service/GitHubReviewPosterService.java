@@ -75,25 +75,21 @@ public class GitHubReviewPosterService {
 
         String event = resolveReviewEvent(summary.prStatus());
         String body = buildMarkdownBody(summary);
-
-        Map<String, Object> payload = Map.of(
-                "commit_id", pullRequest.getHeadSha(),
-                "event", event,
-                "body", body
-        );
+        String token = effectiveToken.trim();
 
         try {
-            githubWebClient.post()
-                    .uri("/repos/{owner}/{repo}/pulls/{prNumber}/reviews", owner, repo, pullRequest.getPrNumber())
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .headers(headers -> headers.setBearerAuth(effectiveToken.trim()))
-                    .bodyValue(payload)
-                    .retrieve()
-                    .toBodilessEntity()
-                    .block(REQUEST_TIMEOUT);
-
+            submitReview(owner, repo, pullRequest.getPrNumber(), pullRequest.getHeadSha(), event, body, token);
             log.info("Posted GitHub PR review (event={}) to {} PR #{}",
                     event, fullName, pullRequest.getPrNumber());
+        } catch (WebClientResponseException.UnprocessableEntity ex) {
+            if ("REQUEST_CHANGES".equals(event)) {
+                log.warn("GitHub returned HTTP 422 for REQUEST_CHANGES on {} PR #{} ({}); retrying with COMMENT.",
+                        fullName, pullRequest.getPrNumber(), ex.getResponseBodyAsString());
+                retryAsComment(owner, repo, fullName, pullRequest, body, token);
+            } else {
+                log.warn("Failed to post GitHub review to {} PR #{}: HTTP {} - {}",
+                        fullName, pullRequest.getPrNumber(), ex.getStatusCode(), ex.getResponseBodyAsString());
+            }
         } catch (WebClientResponseException ex) {
             log.warn("Failed to post GitHub review to {} PR #{}: HTTP {} - {}",
                     fullName, pullRequest.getPrNumber(), ex.getStatusCode(), ex.getResponseBodyAsString());
@@ -101,6 +97,52 @@ public class GitHubReviewPosterService {
             log.warn("Failed to post GitHub review to {} PR #{}: {}",
                     fullName, pullRequest.getPrNumber(), ex.getMessage());
         }
+    }
+
+    private void retryAsComment(
+            String owner,
+            String repo,
+            String fullName,
+            PullRequest pullRequest,
+            String body,
+            String token
+    ) {
+        try {
+            submitReview(owner, repo, pullRequest.getPrNumber(), pullRequest.getHeadSha(), "COMMENT", body, token);
+            log.info("Posted GitHub PR review fallback (event=COMMENT) to {} PR #{}",
+                    fullName, pullRequest.getPrNumber());
+        } catch (WebClientResponseException ex) {
+            log.warn("Fallback COMMENT review failed on {} PR #{}: HTTP {} - {}",
+                    fullName, pullRequest.getPrNumber(), ex.getStatusCode(), ex.getResponseBodyAsString());
+        } catch (Exception ex) {
+            log.warn("Fallback COMMENT review failed on {} PR #{}: {}",
+                    fullName, pullRequest.getPrNumber(), ex.getMessage());
+        }
+    }
+
+    private void submitReview(
+            String owner,
+            String repo,
+            int prNumber,
+            String commitId,
+            String event,
+            String body,
+            String token
+    ) {
+        Map<String, Object> payload = Map.of(
+                "commit_id", commitId,
+                "event", event,
+                "body", body
+        );
+
+        githubWebClient.post()
+                .uri("/repos/{owner}/{repo}/pulls/{prNumber}/reviews", owner, repo, prNumber)
+                .contentType(MediaType.APPLICATION_JSON)
+                .headers(headers -> headers.setBearerAuth(token))
+                .bodyValue(payload)
+                .retrieve()
+                .toBodilessEntity()
+                .block(REQUEST_TIMEOUT);
     }
 
     String resolveReviewEvent(PrStatus prStatus) {

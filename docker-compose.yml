@@ -40,7 +40,7 @@ services:
       GITHUB_WEBHOOK_URL: ${GITHUB_WEBHOOK_URL:-https://codeguard-ai-tahv.onrender.com/api/webhooks/github}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.0-flash}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.0-flash}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://localhost:3000}
 
 volumes:

@@ -40,7 +40,7 @@ flowchart LR
 
 - **Backend:** Java 21, Spring Boot 3.4.13, Spring Web, Spring WebFlux (`WebClient`), Spring Data JPA (Hibernate), Bean Validation, Lombok
 - **Database & Migrations:** MySQL 8, Flyway (`V1__init.sql` with `CHAR(36)` UUID PKs)
-- **AI & Integrations:** Google Gemini REST API (`gemini-2.0-flash`), GitHub REST API v3
+- **AI & Integrations:** Google Gemini REST API (`gemini-3.0-flash`), GitHub REST API v3
 - **Frontend:** React 18, Vite, Tailwind CSS, `lucide-react`
 - **DevOps:** Multi-stage Docker (`maven:3.9-eclipse-temurin-21` → `eclipse-temurin:21-jre-alpine`), Docker Compose
 
@@ -85,7 +85,7 @@ flowchart LR
 | `GITHUB_OAUTH_REDIRECT_URI` | No | `https://codeguard-ai-tahv.onrender.com/api/auth/github/callback` | OAuth callback URL registered in GitHub OAuth App |
 | `GITHUB_WEBHOOK_URL` | No | `https://codeguard-ai-tahv.onrender.com/api/webhooks/github` | Webhook target URL installed automatically on connected repos |
 | `GEMINI_API_KEY` | Recommended | `""` | Google Gemini API key (if blank, AI review is skipped gracefully) |
-| `GEMINI_MODEL` | No | `gemini-2.0-flash` | Gemini model ID used for `generateContent` |
+| `GEMINI_MODEL` | No | `gemini-3.0-flash` | Gemini model ID used for `generateContent` |
 | `CORS_ALLOWED_ORIGINS` | No | `http://localhost:5173,http://localhost:3000` | Comma-separated allowed frontend origins (supports patterns like `https://*.vercel.app`) |
 
 ### Frontend
