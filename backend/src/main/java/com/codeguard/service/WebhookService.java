@@ -19,6 +19,7 @@ import org.springframework.util.StringUtils;
 
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * Processes incoming GitHub webhooks, verifies HMAC signatures, persists PR metadata,
@@ -67,25 +68,30 @@ public class WebhookService {
         }
 
         Repository repository = repoOpt.get();
+        UUID repoId = repository.getId();
+        String repoFullName = repository.getFullName();
+        String oauthToken = repository.getUser() != null ? repository.getUser().getGithubAccessToken() : null;
+
         if (!signatureVerifier.verify(rawPayload, repository.getWebhookSecret(), signature)) {
             log.warn("Rejected webhook with invalid signature for {} PR #{}",
-                    repository.getFullName(), payload.number());
+                    repoFullName, payload.number());
             throw new InvalidSignatureException("Invalid or missing GitHub webhook signature");
         }
 
         PullRequest pullRequest = upsertPullRequest(repository, payload);
-        String oauthToken = repository.getUser() != null ? repository.getUser().getGithubAccessToken() : null;
-        String diff = StringUtils.hasText(oauthToken)
-                ? gitHubApiService.fetchPullRequestDiff(repository.getFullName(), pullRequest.getPrNumber(), oauthToken)
-                : gitHubApiService.fetchPullRequestDiff(repository.getFullName(), pullRequest.getPrNumber());
-        log.debug("Fetched diff for {} PR #{} ({} chars)",
-                repository.getFullName(), pullRequest.getPrNumber(), diff.length());
+        int prNumber = pullRequest.getPrNumber();
+        String headSha = pullRequest.getHeadSha();
 
-        ReviewSummary summary = codeReviewService.reviewPullRequest(pullRequest, diff);
-        gitHubReviewPosterService.postReview(pullRequest, summary);
+        String diff = StringUtils.hasText(oauthToken)
+                ? gitHubApiService.fetchPullRequestDiff(repoFullName, prNumber, oauthToken)
+                : gitHubApiService.fetchPullRequestDiff(repoFullName, prNumber);
+        log.debug("Fetched diff for {} PR #{} ({} chars)", repoFullName, prNumber, diff.length());
+
+        ReviewSummary summary = codeReviewService.reviewPullRequest(pullRequest, repoId, repoFullName, diff);
+        gitHubReviewPosterService.postReview(repoFullName, prNumber, headSha, oauthToken, summary);
 
         return WebhookResponse.processed(
-                pullRequest.getPrNumber(),
+                prNumber,
                 diff.length(),
                 summary.riskScore(),
                 summary.findingsCount(),
@@ -126,6 +132,7 @@ public class WebhookService {
                         .prNumber(payload.number())
                         .build());
 
+        pullRequest.setRepository(repository);
         pullRequest.setTitle(payload.pullRequest().title());
         pullRequest.setAuthor(payload.pullRequest().user().login());
         pullRequest.setHeadSha(payload.pullRequest().head().sha());

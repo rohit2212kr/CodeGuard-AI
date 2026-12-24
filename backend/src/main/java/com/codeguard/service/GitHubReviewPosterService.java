@@ -2,7 +2,6 @@ package com.codeguard.service;
 
 import com.codeguard.dto.ReviewFindingDto;
 import com.codeguard.entity.PrStatus;
-import com.codeguard.entity.PullRequest;
 import com.codeguard.entity.RuleSeverity;
 import com.codeguard.service.CodeReviewService.ReviewSummary;
 import lombok.extern.slf4j.Slf4j;
@@ -41,25 +40,27 @@ public class GitHubReviewPosterService {
     }
 
     /**
-     * Posts a PR review summary to GitHub. Skips gracefully if {@code github.token} is blank
-     * and swallows HTTP/network errors so persisted MySQL findings are never rolled back.
+     * Posts a PR review summary to GitHub using plain resolved PR metadata (avoiding lazy JPA proxies).
+     * Skips gracefully if no token is available and swallows HTTP/network errors so persisted MySQL findings are never rolled back.
      */
-    public void postReview(PullRequest pullRequest, ReviewSummary summary) {
-        if (pullRequest == null || summary == null || pullRequest.getRepository() == null) {
+    public void postReview(
+            String fullName,
+            int prNumber,
+            String commitId,
+            String oauthToken,
+            ReviewSummary summary
+    ) {
+        if (summary == null) {
             return;
         }
-        String oauthToken = pullRequest.getRepository().getUser() != null
-                ? pullRequest.getRepository().getUser().getGithubAccessToken()
-                : null;
         String effectiveToken = StringUtils.hasText(githubToken) ? githubToken.trim() : oauthToken;
 
         if (!StringUtils.hasText(effectiveToken)) {
             log.warn("GitHub token is not configured (github.token is blank); skipping PR review comment for {} PR #{}.",
-                    pullRequest.getRepository().getFullName(), pullRequest.getPrNumber());
+                    fullName, prNumber);
             return;
         }
 
-        String fullName = pullRequest.getRepository().getFullName();
         if (!StringUtils.hasText(fullName) || !fullName.contains("/")) {
             log.warn("Cannot post GitHub PR review: invalid repository full_name '{}'", fullName);
             return;
@@ -78,24 +79,24 @@ public class GitHubReviewPosterService {
         String token = effectiveToken.trim();
 
         try {
-            submitReview(owner, repo, pullRequest.getPrNumber(), pullRequest.getHeadSha(), event, body, token);
+            submitReview(owner, repo, prNumber, commitId, event, body, token);
             log.info("Posted GitHub PR review (event={}) to {} PR #{}",
-                    event, fullName, pullRequest.getPrNumber());
+                    event, fullName, prNumber);
         } catch (WebClientResponseException.UnprocessableEntity ex) {
             if ("REQUEST_CHANGES".equals(event)) {
                 log.warn("GitHub returned HTTP 422 for REQUEST_CHANGES on {} PR #{} ({}); retrying with COMMENT.",
-                        fullName, pullRequest.getPrNumber(), ex.getResponseBodyAsString());
-                retryAsComment(owner, repo, fullName, pullRequest, body, token);
+                        fullName, prNumber, ex.getResponseBodyAsString());
+                retryAsComment(owner, repo, fullName, prNumber, commitId, body, token);
             } else {
                 log.warn("Failed to post GitHub review to {} PR #{}: HTTP {} - {}",
-                        fullName, pullRequest.getPrNumber(), ex.getStatusCode(), ex.getResponseBodyAsString());
+                        fullName, prNumber, ex.getStatusCode(), ex.getResponseBodyAsString());
             }
         } catch (WebClientResponseException ex) {
             log.warn("Failed to post GitHub review to {} PR #{}: HTTP {} - {}",
-                    fullName, pullRequest.getPrNumber(), ex.getStatusCode(), ex.getResponseBodyAsString());
+                    fullName, prNumber, ex.getStatusCode(), ex.getResponseBodyAsString());
         } catch (Exception ex) {
             log.warn("Failed to post GitHub review to {} PR #{}: {}",
-                    fullName, pullRequest.getPrNumber(), ex.getMessage());
+                    fullName, prNumber, ex.getMessage());
         }
     }
 
@@ -103,20 +104,21 @@ public class GitHubReviewPosterService {
             String owner,
             String repo,
             String fullName,
-            PullRequest pullRequest,
+            int prNumber,
+            String commitId,
             String body,
             String token
     ) {
         try {
-            submitReview(owner, repo, pullRequest.getPrNumber(), pullRequest.getHeadSha(), "COMMENT", body, token);
+            submitReview(owner, repo, prNumber, commitId, "COMMENT", body, token);
             log.info("Posted GitHub PR review fallback (event=COMMENT) to {} PR #{}",
-                    fullName, pullRequest.getPrNumber());
+                    fullName, prNumber);
         } catch (WebClientResponseException ex) {
             log.warn("Fallback COMMENT review failed on {} PR #{}: HTTP {} - {}",
-                    fullName, pullRequest.getPrNumber(), ex.getStatusCode(), ex.getResponseBodyAsString());
+                    fullName, prNumber, ex.getStatusCode(), ex.getResponseBodyAsString());
         } catch (Exception ex) {
             log.warn("Fallback COMMENT review failed on {} PR #{}: {}",
-                    fullName, pullRequest.getPrNumber(), ex.getMessage());
+                    fullName, prNumber, ex.getMessage());
         }
     }
 

@@ -5,8 +5,6 @@ import com.codeguard.dto.ReviewFindingDto;
 import com.codeguard.entity.FindingCategory;
 import com.codeguard.entity.FindingSource;
 import com.codeguard.entity.PrStatus;
-import com.codeguard.entity.PullRequest;
-import com.codeguard.entity.Repository;
 import com.codeguard.entity.RuleSeverity;
 import com.codeguard.service.CodeReviewService.ReviewSummary;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -39,6 +37,10 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 
 class GitHubReviewPosterServiceTest {
 
+    private static final String REPO = "octocat/codeguard";
+    private static final int PR_NUMBER = 42;
+    private static final String SHA = "sha-abc-123";
+
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Test
@@ -48,8 +50,24 @@ class GitHubReviewPosterServiceTest {
 
         GitHubReviewPosterService poster = new GitHubReviewPosterService(client, "");
 
-        assertThatCode(() -> poster.postReview(samplePullRequest(), new ReviewSummary(0, 0, PrStatus.PASSED)))
+        assertThatCode(() -> poster.postReview(REPO, PR_NUMBER, SHA, null, new ReviewSummary(0, 0, PrStatus.PASSED)))
                 .doesNotThrowAnyException();
+    }
+
+    @Test
+    void usesOAuthTokenWhenStaticGitHubTokenIsBlank() throws Exception {
+        CapturingConnector connector = new CapturingConnector(List.of(HttpStatus.OK));
+        WebClient client = new WebClientConfig().githubWebClient(
+                WebClient.builder().clientConnector(connector),
+                "https://api.github.com",
+                ""
+        );
+
+        new GitHubReviewPosterService(client, "")
+                .postReview(REPO, PR_NUMBER, SHA, "gho_oauth_user_token", new ReviewSummary(0, 0, PrStatus.PASSED));
+
+        assertThat(connector.authHeaders).containsExactly("Bearer gho_oauth_user_token");
+        assertThat(objectMapper.readTree(connector.bodies.get(0)).get("event").asText()).isEqualTo("COMMENT");
     }
 
     @Test
@@ -68,14 +86,14 @@ class GitHubReviewPosterServiceTest {
         );
         ReviewSummary summary = new ReviewSummary(1, 40, PrStatus.CHANGES_REQUESTED, List.of(finding));
 
-        new GitHubReviewPosterService(client, "ghp_test_token").postReview(samplePullRequest(), summary);
+        new GitHubReviewPosterService(client, "ghp_test_token").postReview(REPO, PR_NUMBER, SHA, null, summary);
 
         assertThat(connector.methods).containsExactly(HttpMethod.POST);
         assertThat(connector.uris.get(0).toString())
                 .isEqualTo("https://api.github.com/repos/octocat/codeguard/pulls/42/reviews");
 
         JsonNode json = objectMapper.readTree(connector.bodies.get(0));
-        assertThat(json.get("commit_id").asText()).isEqualTo("sha-abc-123");
+        assertThat(json.get("commit_id").asText()).isEqualTo(SHA);
         assertThat(json.get("event").asText()).isEqualTo("REQUEST_CHANGES");
         assertThat(json.get("body").asText())
                 .contains("40/100")
@@ -91,7 +109,7 @@ class GitHubReviewPosterServiceTest {
         WebClient client = githubClient(connector);
         ReviewSummary summary = new ReviewSummary(0, 0, PrStatus.PASSED, List.of());
 
-        new GitHubReviewPosterService(client, "ghp_test_token").postReview(samplePullRequest(), summary);
+        new GitHubReviewPosterService(client, "ghp_test_token").postReview(REPO, PR_NUMBER, SHA, null, summary);
 
         JsonNode json = objectMapper.readTree(connector.bodies.get(0));
         assertThat(json.get("event").asText()).isEqualTo("COMMENT");
@@ -103,7 +121,7 @@ class GitHubReviewPosterServiceTest {
         CapturingConnector connector = new CapturingConnector(List.of(HttpStatus.UNPROCESSABLE_ENTITY));
         GitHubReviewPosterService poster = new GitHubReviewPosterService(githubClient(connector), "ghp_test_token");
 
-        assertThatCode(() -> poster.postReview(samplePullRequest(), new ReviewSummary(0, 0, PrStatus.PASSED)))
+        assertThatCode(() -> poster.postReview(REPO, PR_NUMBER, SHA, null, new ReviewSummary(0, 0, PrStatus.PASSED)))
                 .doesNotThrowAnyException();
 
         assertThat(connector.bodies).hasSize(1);
@@ -128,7 +146,7 @@ class GitHubReviewPosterServiceTest {
         ReviewSummary summary = new ReviewSummary(1, 25, PrStatus.CHANGES_REQUESTED, List.of(finding));
 
         assertThatCode(() -> new GitHubReviewPosterService(githubClient(connector), "ghp_test_token")
-                .postReview(samplePullRequest(), summary))
+                .postReview(REPO, PR_NUMBER, SHA, null, summary))
                 .doesNotThrowAnyException();
 
         assertThat(connector.bodies).hasSize(2);
@@ -145,7 +163,7 @@ class GitHubReviewPosterServiceTest {
         ReviewSummary summary = new ReviewSummary(1, 25, PrStatus.CHANGES_REQUESTED, List.of());
 
         assertThatCode(() -> new GitHubReviewPosterService(githubClient(connector), "ghp_test_token")
-                .postReview(samplePullRequest(), summary))
+                .postReview(REPO, PR_NUMBER, SHA, null, summary))
                 .doesNotThrowAnyException();
 
         assertThat(connector.bodies).hasSize(2);
@@ -159,25 +177,11 @@ class GitHubReviewPosterServiceTest {
         );
     }
 
-    private PullRequest samplePullRequest() {
-        Repository repo = Repository.builder()
-                .githubRepoId(101L)
-                .fullName("octocat/codeguard")
-                .build();
-        return PullRequest.builder()
-                .repository(repo)
-                .prNumber(42)
-                .title("Test PR")
-                .author("octocat")
-                .headSha("sha-abc-123")
-                .status(PrStatus.PENDING)
-                .build();
-    }
-
     private static final class CapturingConnector implements ClientHttpConnector {
         private final List<URI> uris = new ArrayList<>();
         private final List<HttpMethod> methods = new ArrayList<>();
         private final List<String> bodies = new ArrayList<>();
+        private final List<String> authHeaders = new ArrayList<>();
         private final List<HttpStatus> statuses;
         private final List<String> responseBodies;
 
@@ -202,6 +206,7 @@ class GitHubReviewPosterServiceTest {
             ClientHttpRequestDecorator decorator = new ClientHttpRequestDecorator(mockRequest) {
                 @Override
                 public Mono<Void> writeWith(org.reactivestreams.Publisher<? extends DataBuffer> body) {
+                    authHeaders.add(getHeaders().getFirst(HttpHeaders.AUTHORIZATION));
                     return DataBufferUtils.join(body)
                             .doOnNext(buf -> {
                                 byte[] bytes = new byte[buf.readableByteCount()];

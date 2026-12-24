@@ -30,7 +30,7 @@ class GeminiReviewServiceTest {
         ExchangeFunction failIfCalled = request -> Mono.error(new AssertionError("Should not call Gemini API"));
         WebClient client = WebClient.builder().exchangeFunction(failIfCalled).build();
 
-        GeminiReviewService service = new GeminiReviewService(client, objectMapper, "", "gemini-3.0-flash");
+        GeminiReviewService service = new GeminiReviewService(client, objectMapper, "", "gemini-2.5-flash");
 
         List<ReviewFindingDto> findings = service.reviewDiff("diff --git a/A.java b/A.java\n+int x = 1;", List.of());
 
@@ -75,7 +75,7 @@ class GeminiReviewServiceTest {
                 WebClient.builder().exchangeFunction(exchange),
                 "https://generativelanguage.googleapis.com/v1beta"
         );
-        GeminiReviewService service = new GeminiReviewService(client, objectMapper, "test-api-key", "gemini-3.0-flash");
+        GeminiReviewService service = new GeminiReviewService(client, objectMapper, "test-api-key", "gemini-2.5-flash");
         TeamRule rule = TeamRule.builder()
                 .ruleName("Avoid N+1 queries")
                 .description("Do not query DB inside loops")
@@ -88,7 +88,7 @@ class GeminiReviewServiceTest {
         ClientRequest req = captured.get();
         assertThat(req.method()).isEqualTo(HttpMethod.POST);
         assertThat(req.url().toString()).isEqualTo(
-                "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.0-flash:generateContent?key=test-api-key"
+                "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=test-api-key"
         );
         assertThat(findings).hasSize(1);
         ReviewFindingDto finding = findings.get(0);
@@ -113,14 +113,14 @@ class GeminiReviewServiceTest {
                 WebClient.builder().exchangeFunction(req -> Mono.just(ClientResponse.create(HttpStatus.OK).body(badEnvelope).build())),
                 "https://generativelanguage.googleapis.com/v1beta"
         );
-        GeminiReviewService badJsonService = new GeminiReviewService(badJsonClient, objectMapper, "key", "gemini-3.0-flash");
+        GeminiReviewService badJsonService = new GeminiReviewService(badJsonClient, objectMapper, "key", "gemini-2.5-flash");
         assertThat(badJsonService.reviewDiff("+code", List.of())).isEmpty();
 
         WebClient errorClient = new WebClientConfig().geminiWebClient(
                 WebClient.builder().exchangeFunction(req -> Mono.just(ClientResponse.create(HttpStatus.INTERNAL_SERVER_ERROR).body("fail").build())),
                 "https://generativelanguage.googleapis.com/v1beta"
         );
-        GeminiReviewService errorService = new GeminiReviewService(errorClient, objectMapper, "key", "gemini-3.0-flash");
+        GeminiReviewService errorService = new GeminiReviewService(errorClient, objectMapper, "key", "gemini-2.5-flash");
         assertThat(errorService.reviewDiff("+code", List.of())).isEmpty();
     }
 

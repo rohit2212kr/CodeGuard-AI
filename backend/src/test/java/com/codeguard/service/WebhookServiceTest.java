@@ -127,7 +127,7 @@ class WebhookServiceTest {
         when(pullRequestRepository.findByRepositoryIdAndPrNumber(repo.getId(), 17)).thenReturn(Optional.empty());
         when(pullRequestRepository.save(any(PullRequest.class))).thenAnswer(inv -> inv.getArgument(0));
         when(gitHubApiService.fetchPullRequestDiff("octocat/codeguard", 17)).thenReturn(diff);
-        when(codeReviewService.reviewPullRequest(any(PullRequest.class), any(String.class)))
+        when(codeReviewService.reviewPullRequest(any(PullRequest.class), any(UUID.class), any(String.class), any(String.class)))
                 .thenReturn(new ReviewSummary(1, 25, PrStatus.CHANGES_REQUESTED));
 
         WebhookResponse response = webhookService.handleGitHubWebhook(payload, "pull_request", validSignature);
@@ -149,8 +149,14 @@ class WebhookServiceTest {
         assertThat(saved.getHeadSha()).isEqualTo("abc123456789");
         assertThat(saved.getStatus()).isEqualTo(PrStatus.PENDING);
 
-        verify(codeReviewService).reviewPullRequest(saved, diff);
-        verify(gitHubReviewPosterService).postReview(saved, new ReviewSummary(1, 25, PrStatus.CHANGES_REQUESTED));
+        verify(codeReviewService).reviewPullRequest(saved, repo.getId(), "octocat/codeguard", diff);
+        verify(gitHubReviewPosterService).postReview(
+                "octocat/codeguard",
+                17,
+                "abc123456789",
+                null,
+                new ReviewSummary(1, 25, PrStatus.CHANGES_REQUESTED)
+        );
     }
 
     private Repository activeRepo() {

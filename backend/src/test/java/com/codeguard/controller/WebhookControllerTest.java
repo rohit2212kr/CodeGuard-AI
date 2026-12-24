@@ -116,7 +116,7 @@ class WebhookControllerTest {
         when(pullRequestRepository.findByRepositoryIdAndPrNumber(repo.getId(), 5)).thenReturn(Optional.empty());
         when(pullRequestRepository.save(any(PullRequest.class))).thenAnswer(inv -> inv.getArgument(0));
         when(gitHubApiService.fetchPullRequestDiff("octocat/codeguard", 5)).thenReturn(diff);
-        when(codeReviewService.reviewPullRequest(any(PullRequest.class), eq(diff)))
+        when(codeReviewService.reviewPullRequest(any(PullRequest.class), eq(repo.getId()), eq("octocat/codeguard"), eq(diff)))
                 .thenReturn(new ReviewSummary(0, 0, PrStatus.PASSED));
 
         mockMvc.perform(post("/api/webhooks/github")

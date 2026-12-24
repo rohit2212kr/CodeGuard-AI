@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * Orchestrates the hybrid PR code review pipeline (Regex + Gemini AI), persistence, and risk scoring.
@@ -41,35 +42,55 @@ public class CodeReviewService {
      */
     @Transactional
     public ReviewSummary reviewPullRequest(PullRequest pullRequest, String rawDiff) {
+        return reviewPullRequest(
+                pullRequest,
+                pullRequest.getRepository().getId(),
+                pullRequest.getRepository().getFullName(),
+                rawDiff
+        );
+    }
+
+    /**
+     * Scans a pull request diff using explicit repository metadata so detached lazy proxies are never accessed.
+     */
+    @Transactional
+    public ReviewSummary reviewPullRequest(
+            PullRequest pullRequest,
+            UUID repoId,
+            String repoFullName,
+            String rawDiff
+    ) {
+        PullRequest managedPr = pullRequest.getId() != null
+                ? pullRequestRepository.findById(pullRequest.getId()).orElse(pullRequest)
+                : pullRequest;
+
         List<ParsedDiffLine> addedLines = diffParserService.parseAddedLines(rawDiff);
         List<ReviewFindingDto> regexFindings = regexScannerService.scan(addedLines);
 
-        List<TeamRule> activeRules = teamRuleRepository.findByRepositoryIdAndIsEnabledTrue(
-                pullRequest.getRepository().getId()
-        );
+        List<TeamRule> activeRules = teamRuleRepository.findByRepositoryIdAndIsEnabledTrue(repoId);
         List<ReviewFindingDto> aiFindings = geminiReviewService.reviewDiff(rawDiff, activeRules);
 
         List<ReviewFindingDto> mergedFindings = mergeFindings(regexFindings, aiFindings);
 
-        if (pullRequest.getId() != null) {
-            reviewFindingRepository.deleteByPullRequestId(pullRequest.getId());
+        if (managedPr.getId() != null) {
+            reviewFindingRepository.deleteByPullRequestId(managedPr.getId());
         }
 
         if (!mergedFindings.isEmpty()) {
             List<ReviewFinding> entities = mergedFindings.stream()
-                    .map(dto -> toEntity(pullRequest, dto))
+                    .map(dto -> toEntity(managedPr, dto))
                     .toList();
             reviewFindingRepository.saveAll(entities);
         }
 
         RiskAssessment assessment = riskScoringService.assess(mergedFindings);
-        pullRequest.setOverallRiskScore(assessment.riskScore());
-        pullRequest.setStatus(assessment.prStatus());
-        pullRequestRepository.save(pullRequest);
+        managedPr.setOverallRiskScore(assessment.riskScore());
+        managedPr.setStatus(assessment.prStatus());
+        pullRequestRepository.save(managedPr);
 
         log.info("Completed review for {} PR #{}: regexFindings={}, aiFindings={}, totalFindings={}, riskScore={}, status={}",
-                pullRequest.getRepository().getFullName(),
-                pullRequest.getPrNumber(),
+                repoFullName,
+                managedPr.getPrNumber(),
                 regexFindings.size(),
                 aiFindings.size(),
                 mergedFindings.size(),

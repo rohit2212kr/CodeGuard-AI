@@ -21,6 +21,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -102,6 +103,7 @@ class CodeReviewServiceTest {
                 "Add private modifier"
         );
 
+        when(pullRequestRepository.findById(prId)).thenReturn(Optional.of(pr));
         when(teamRuleRepository.findByRepositoryIdAndIsEnabledTrue(repoId)).thenReturn(List.of(activeRule));
         when(geminiReviewService.reviewDiff(eq(rawDiff), eq(List.of(activeRule)))).thenReturn(List.of(aiFinding));
         when(pullRequestRepository.save(any(PullRequest.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -121,5 +123,32 @@ class CodeReviewServiceTest {
         assertThat(pr.getOverallRiskScore()).isEqualTo(28);
         assertThat(pr.getStatus()).isEqualTo(PrStatus.CHANGES_REQUESTED);
         verify(pullRequestRepository).save(pr);
+    }
+
+    @Test
+    void avoidsTouchingLazyRepositoryAssociationWhenExplicitRepoMetadataProvided() {
+        UUID repoId = UUID.randomUUID();
+        UUID prId = UUID.randomUUID();
+        PullRequest detachedPr = PullRequest.builder()
+                .id(prId)
+                .repository(null) // Explicitly verify Repository proxy is never accessed
+                .prNumber(12)
+                .title("Sync commit")
+                .author("octocat")
+                .headSha("def")
+                .status(PrStatus.PENDING)
+                .build();
+
+        when(pullRequestRepository.findById(prId)).thenReturn(Optional.of(detachedPr));
+        when(teamRuleRepository.findByRepositoryIdAndIsEnabledTrue(repoId)).thenReturn(List.of());
+        when(geminiReviewService.reviewDiff(eq("+int x = 1;"), eq(List.of()))).thenReturn(List.of());
+        when(pullRequestRepository.save(any(PullRequest.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ReviewSummary summary = codeReviewService.reviewPullRequest(
+                detachedPr, repoId, "octocat/codeguard", "+int x = 1;"
+        );
+
+        assertThat(summary.findingsCount()).isZero();
+        assertThat(summary.prStatus()).isEqualTo(PrStatus.PASSED);
     }
 }
