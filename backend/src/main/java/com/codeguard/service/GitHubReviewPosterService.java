@@ -48,7 +48,12 @@ public class GitHubReviewPosterService {
         if (pullRequest == null || summary == null || pullRequest.getRepository() == null) {
             return;
         }
-        if (!StringUtils.hasText(githubToken)) {
+        String oauthToken = pullRequest.getRepository().getUser() != null
+                ? pullRequest.getRepository().getUser().getGithubAccessToken()
+                : null;
+        String effectiveToken = StringUtils.hasText(githubToken) ? githubToken.trim() : oauthToken;
+
+        if (!StringUtils.hasText(effectiveToken)) {
             log.warn("GitHub token is not configured (github.token is blank); skipping PR review comment for {} PR #{}.",
                     pullRequest.getRepository().getFullName(), pullRequest.getPrNumber());
             return;
@@ -81,6 +86,7 @@ public class GitHubReviewPosterService {
             githubWebClient.post()
                     .uri("/repos/{owner}/{repo}/pulls/{prNumber}/reviews", owner, repo, pullRequest.getPrNumber())
                     .contentType(MediaType.APPLICATION_JSON)
+                    .headers(headers -> headers.setBearerAuth(effectiveToken.trim()))
                     .bodyValue(payload)
                     .retrieve()
                     .toBodilessEntity()

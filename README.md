@@ -51,6 +51,11 @@ flowchart LR
 | Method | Endpoint | Description | Status Codes |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/health` | Backend health probe (`{"status":"UP","service":"codeguard-ai"}`) | `200` |
+| `GET` | `/api/auth/github/login` | Redirects to GitHub OAuth authorize URL (`repo,admin:repo_hook`) | `302` |
+| `GET` | `/api/auth/github/callback` | Exchanges OAuth `code` for token, persists user, redirects to frontend | `302` |
+| `GET` | `/api/auth/github/status` | Reports GitHub OAuth connection status and username | `200` |
+| `GET` | `/api/github/repos` | Lists authorized user's GitHub repositories | `200`, `401` |
+| `POST` | `/api/github/repos/connect` | Saves repo in DB and creates/syncs GitHub `pull_request` webhook | `201`, `400`, `401`, `403` |
 | `POST` | `/api/webhooks/github` | Receives GitHub webhooks, verifies `X-Hub-Signature-256`, triggers review | `200`, `400`, `401` |
 | `GET` | `/api/repositories` | Lists connected repositories (omits `webhookSecret`) | `200` |
 | `POST` | `/api/repositories` | Connects a repository (`githubRepoId`, `fullName`, `webhookSecret`, `isActive`) | `201`, `400`, `409` |
@@ -73,7 +78,12 @@ flowchart LR
 | `DB_URL` | No | `jdbc:mysql://localhost:3306/codeguard_db?...` | MySQL JDBC connection URL |
 | `DB_USERNAME` | No | `root` | MySQL username |
 | `DB_PASSWORD` | Yes (prod) | `""` (`root` in Docker Compose / `application-local.yml`) | MySQL password |
-| `GITHUB_TOKEN` | Recommended | `""` | GitHub PAT for private repos, higher rate limits, and posting PR reviews |
+| `GITHUB_TOKEN` | Optional | `""` | Fallback GitHub PAT (when not using per-user OAuth tokens) |
+| `GITHUB_CLIENT_ID` | Yes (OAuth) | `""` | GitHub OAuth App Client ID |
+| `GITHUB_CLIENT_SECRET` | Yes (OAuth) | `""` | GitHub OAuth App Client Secret |
+| `FRONTEND_URL` | Yes (prod) | `http://localhost:5173` | Deployed frontend base URL for OAuth callback redirect |
+| `GITHUB_OAUTH_REDIRECT_URI` | No | `https://codeguard-ai-tahv.onrender.com/api/auth/github/callback` | OAuth callback URL registered in GitHub OAuth App |
+| `GITHUB_WEBHOOK_URL` | No | `https://codeguard-ai-tahv.onrender.com/api/webhooks/github` | Webhook target URL installed automatically on connected repos |
 | `GEMINI_API_KEY` | Recommended | `""` | Google Gemini API key (if blank, AI review is skipped gracefully) |
 | `GEMINI_MODEL` | No | `gemini-2.0-flash` | Gemini model ID used for `generateContent` |
 | `CORS_ALLOWED_ORIGINS` | No | `http://localhost:5173,http://localhost:3000` | Comma-separated allowed frontend origins (supports patterns like `https://*.vercel.app`) |

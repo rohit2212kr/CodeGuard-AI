@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   FileCode2,
   GitPullRequest,
+  Github,
   RefreshCw,
   X,
 } from 'lucide-react';
@@ -14,7 +15,7 @@ import {
   formatTimestamp,
 } from '../utils/format';
 
-export default function PullRequestsView({ repositories }) {
+export default function PullRequestsView({ repositories, onConnectWithGitHub }) {
   const [selectedRepoId, setSelectedRepoId] = useState('');
   const [pullRequests, setPullRequests] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -192,6 +193,16 @@ export default function PullRequestsView({ repositories }) {
               Trigger a GitHub <span className="font-mono">opened</span> or{' '}
               <span className="font-mono">synchronize</span> webhook on a connected repository to inspect findings here.
             </p>
+            {repositories.length === 0 && onConnectWithGitHub && (
+              <button
+                type="button"
+                onClick={onConnectWithGitHub}
+                className="mt-4 inline-flex h-8 items-center gap-1.5 bg-zinc-950 px-3 text-xs font-medium text-white hover:bg-zinc-800"
+              >
+                <Github className="h-3.5 w-3.5" />
+                <span>Connect with GitHub</span>
+              </button>
+            )}
           </div>
         ) : (
           <div className="overflow-x-auto border border-zinc-200">

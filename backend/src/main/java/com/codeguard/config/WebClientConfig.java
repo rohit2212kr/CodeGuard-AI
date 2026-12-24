@@ -35,6 +35,17 @@ public class WebClientConfig {
     }
 
     @Bean
+    public WebClient githubOAuthWebClient(
+            WebClient.Builder webClientBuilder
+    ) {
+        return webClientBuilder.clone()
+                .defaultHeader(HttpHeaders.USER_AGENT, "CodeGuard-AI")
+                .defaultHeader(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE)
+                .codecs(codecs -> codecs.defaultCodecs().maxInMemorySize(MAX_IN_MEMORY_BYTES))
+                .build();
+    }
+
+    @Bean
     public WebClient geminiWebClient(
             WebClient.Builder webClientBuilder,
             @Value("${gemini.api-base-url}") String apiBaseUrl

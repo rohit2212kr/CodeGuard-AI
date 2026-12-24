@@ -21,6 +21,16 @@ public class GlobalExceptionHandler {
         return buildErrorResponse(HttpStatus.UNAUTHORIZED, ex.getMessage());
     }
 
+    @ExceptionHandler(GitHubNotConnectedException.class)
+    public ResponseEntity<ErrorResponse> handleGitHubNotConnected(GitHubNotConnectedException ex) {
+        return buildErrorResponse(HttpStatus.UNAUTHORIZED, ex.getMessage());
+    }
+
+    @ExceptionHandler(GitHubIntegrationException.class)
+    public ResponseEntity<ErrorResponse> handleGitHubIntegration(GitHubIntegrationException ex) {
+        return buildErrorResponse(ex.getStatus(), ex.getMessage());
+    }
+
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<ErrorResponse> handleNotFound(ResourceNotFoundException ex) {
         return buildErrorResponse(HttpStatus.NOT_FOUND, ex.getMessage());

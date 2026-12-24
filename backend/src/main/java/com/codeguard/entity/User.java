@@ -1,5 +1,6 @@
 package com.codeguard.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -51,6 +52,13 @@ public class User {
 
     @Column(name = "avatar_url", length = 512)
     private String avatarUrl;
+
+    @JsonIgnore
+    @Column(name = "github_access_token", length = 512)
+    private String githubAccessToken;
+
+    @Column(name = "token_updated_at")
+    private Instant tokenUpdatedAt;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

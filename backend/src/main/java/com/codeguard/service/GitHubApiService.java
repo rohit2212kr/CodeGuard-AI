@@ -30,6 +30,13 @@ public class GitHubApiService {
      * Fetches the raw unified diff for the given repository ({@code owner/repo}) and PR number.
      */
     public String fetchPullRequestDiff(String fullName, int prNumber) {
+        return fetchPullRequestDiff(fullName, prNumber, null);
+    }
+
+    /**
+     * Fetches the raw unified diff using an optional OAuth bearer token override when provided.
+     */
+    public String fetchPullRequestDiff(String fullName, int prNumber, String oauthToken) {
         if (!StringUtils.hasText(fullName) || !fullName.contains("/")) {
             throw new IllegalArgumentException("Invalid GitHub repository full_name: " + fullName);
         }
@@ -45,6 +52,11 @@ public class GitHubApiService {
             String diff = githubWebClient.get()
                     .uri("/repos/{owner}/{repo}/pulls/{prNumber}", owner, repo, prNumber)
                     .header(HttpHeaders.ACCEPT, GITHUB_DIFF_MEDIA_TYPE)
+                    .headers(headers -> {
+                        if (StringUtils.hasText(oauthToken)) {
+                            headers.setBearerAuth(oauthToken.trim());
+                        }
+                    })
                     .retrieve()
                     .bodyToMono(String.class)
                     .blockOptional(REQUEST_TIMEOUT)

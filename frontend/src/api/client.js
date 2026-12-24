@@ -58,6 +58,25 @@ async function request(path, options = {}) {
   return data;
 }
 
+export function getGitHubLoginUrl() {
+  return `${API_BASE_URL}/auth/github/login`;
+}
+
+export function getGitHubAuthStatus(signal) {
+  return request('/auth/github/status', { method: 'GET', signal });
+}
+
+export function getGitHubRepos(signal) {
+  return request('/github/repos', { method: 'GET', signal });
+}
+
+export function connectGitHubRepo(fullName) {
+  return request('/github/repos/connect', {
+    method: 'POST',
+    body: JSON.stringify({ fullName }),
+  });
+}
+
 export function checkHealth(signal) {
   return request('/health', { method: 'GET', signal });
 }

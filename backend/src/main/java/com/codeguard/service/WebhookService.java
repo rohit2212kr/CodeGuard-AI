@@ -74,7 +74,10 @@ public class WebhookService {
         }
 
         PullRequest pullRequest = upsertPullRequest(repository, payload);
-        String diff = gitHubApiService.fetchPullRequestDiff(repository.getFullName(), pullRequest.getPrNumber());
+        String oauthToken = repository.getUser() != null ? repository.getUser().getGithubAccessToken() : null;
+        String diff = StringUtils.hasText(oauthToken)
+                ? gitHubApiService.fetchPullRequestDiff(repository.getFullName(), pullRequest.getPrNumber(), oauthToken)
+                : gitHubApiService.fetchPullRequestDiff(repository.getFullName(), pullRequest.getPrNumber());
         log.debug("Fetched diff for {} PR #{} ({} chars)",
                 repository.getFullName(), pullRequest.getPrNumber(), diff.length());
 

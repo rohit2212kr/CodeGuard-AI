@@ -17,5 +17,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     Optional<User> findFirstByOrderByCreatedAtAsc();
 
+    Optional<User> findFirstByGithubAccessTokenIsNotNullOrderByTokenUpdatedAtDesc();
+
     boolean existsByGithubId(Long githubId);
 }
